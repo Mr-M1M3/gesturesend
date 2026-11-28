@@ -1,4 +1,4 @@
-use crate::util;
+use crate::common::util;
 use crossterm::event::{KeyCode, KeyEvent};
 use localsend::discovery::{ChannelState, Outbound};
 use ratatui::Terminal;

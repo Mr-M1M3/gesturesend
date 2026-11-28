@@ -6,9 +6,9 @@
 //! `http://`. Toggling off restarts the encrypted server.
 
 use super::{App, sending};
-use crate::picker::PickerTarget;
-use crate::ui::Category;
-use crate::util;
+use crate::common::picker::PickerTarget;
+use crate::common::ui::Category;
+use crate::common::util;
 use localsend::http::server::web::{
     WebConfig, WebDownloadConfig, WebDownloadEvent, WebMode as CoreWebMode,
 };
@@ -143,7 +143,7 @@ impl App {
 
     /// The plain-HTTP links of the running server, one per line.
     fn web_links(&self) -> String {
-        match crate::banner::listening_lines(&self.server.local_addresses(), "http") {
+        match crate::common::banner::listening_lines(&self.server.local_addresses(), "http") {
             lines if lines.is_empty() => " - (no network interface found)".to_string(),
             lines => lines.join("\n"),
         }

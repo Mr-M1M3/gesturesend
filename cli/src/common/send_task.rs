@@ -1,8 +1,8 @@
 use crate::app::AppEvent;
-use crate::sanitize;
+use crate::common::sanitize;
+use crate::common::ui::Category;
+use crate::common::util;
 use crate::storage::Identity;
-use crate::ui::Category;
-use crate::util;
 use bytes::Bytes;
 use futures_util::StreamExt;
 use localsend::discovery::StatefulDevice;

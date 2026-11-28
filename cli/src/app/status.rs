@@ -2,8 +2,8 @@
 //! transfer, refreshed by the tick of the main loop.
 
 use super::{App, Overlay};
-use crate::ui::Category;
-use crate::util;
+use crate::common::ui::Category;
+use crate::common::util;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 

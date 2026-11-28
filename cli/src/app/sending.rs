@@ -1,13 +1,13 @@
 //! The sending side: picking a target device and files, and tracking the
-//! transfer driven by the [`crate::send_task`].
+//! transfer driven by the [`crate::common::send_task`].
 
 use super::{App, AppEvent, Overlay};
-use crate::picker::{Picker, PickerOutcome, PickerTarget};
-use crate::sanitize;
-use crate::send_task::{self, FileSource};
+use crate::common::picker::{Picker, PickerOutcome, PickerTarget};
+use crate::common::sanitize;
+use crate::common::send_task::{self, FileSource};
+use crate::common::ui::{Category, Ui};
+use crate::common::util::SpeedMeter;
 use crate::storage::Identity;
-use crate::ui::{Category, Ui};
-use crate::util::SpeedMeter;
 use bytes::Bytes;
 use crossterm::event::KeyEvent;
 use localsend::discovery::StatefulDevice;
@@ -390,7 +390,7 @@ impl App {
             }
             Err(err) => {
                 if handoff {
-                    crate::util::leave_alternate_screen();
+                    crate::common::util::leave_alternate_screen();
                     self.ui.resume();
                 }
                 self.ui.log(
@@ -448,7 +448,7 @@ mod tests {
         MAX_MESSAGE_BYTES, MAX_STDIN_BYTES, collect_path, read_stdin, strip_trailing_line_break,
         text_transfer,
     };
-    use crate::ui::Ui;
+    use crate::common::ui::Ui;
     use bytes::Bytes;
     use std::fs;
     use std::io::Read;

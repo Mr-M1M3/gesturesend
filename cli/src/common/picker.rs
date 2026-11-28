@@ -1,4 +1,4 @@
-use crate::util;
+use crate::common::util;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;

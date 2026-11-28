@@ -3,9 +3,9 @@
 
 use super::App;
 use super::sending::MAX_MESSAGE_BYTES;
-use crate::sanitize;
-use crate::ui::Category;
-use crate::util::{self, SpeedMeter};
+use crate::common::sanitize;
+use crate::common::ui::Category;
+use crate::common::util::{self, SpeedMeter};
 use localsend::http::client::v2::LsHttpClientV2;
 use localsend::http::server::common::save::FileUploadTarget;
 use localsend::http::server::v2::{PrepareUploadDecisionV2, ServerEventV2, SessionEndReasonV2};

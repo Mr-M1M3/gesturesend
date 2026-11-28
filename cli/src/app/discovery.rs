@@ -5,10 +5,10 @@
 
 use super::App;
 use super::web_link::WebMode;
-use crate::sanitize;
-use crate::slots::slot_label;
+use crate::common::sanitize;
+use crate::common::slots::slot_label;
+use crate::common::ui::{Category, Ui};
 use crate::storage::{PairedChannel, PairedDevices};
-use crate::ui::{Category, Ui};
 use localsend::discovery::{
     DeviceChannel, DiscoveredDevice, DiscoveryEvent, DiscoveryHandle, HttpChannel,
 };

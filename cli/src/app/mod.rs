@@ -8,11 +8,11 @@ mod status;
 mod target;
 mod web_link;
 
-use crate::device_list::DeviceList;
-use crate::picker::Picker;
-use crate::slots::Slots;
+use crate::common::device_list::DeviceList;
+use crate::common::picker::Picker;
+use crate::common::slots::Slots;
+use crate::common::ui::{Category, Ui};
 use crate::storage;
-use crate::ui::{Category, Ui};
 use crate::{Args, Command};
 use crossterm::event::{Event, KeyEvent, KeyEventKind};
 use keys::{Intent, KeyDecoder};
@@ -366,7 +366,7 @@ async fn run_interactive(
     match app.preselected.is_empty() {
         true => app
             .ui
-            .log_plain(&crate::banner::render(&app.storage, &app.server)),
+            .log_plain(&crate::common::banner::render(&app.storage, &app.server)),
         false => app.open_device_list(),
     }
 

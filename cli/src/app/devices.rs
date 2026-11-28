@@ -2,11 +2,11 @@
 //! and unpair actions.
 
 use super::{App, Overlay};
-use crate::device_list::{DeviceHost, DeviceList, DeviceListOutcome, DeviceRow, Row};
-use crate::picker::PickerTarget;
-use crate::sanitize;
+use crate::common::device_list::{DeviceHost, DeviceList, DeviceListOutcome, DeviceRow, Row};
+use crate::common::picker::PickerTarget;
+use crate::common::sanitize;
+use crate::common::ui::Category;
 use crate::storage::PairedChannel;
-use crate::ui::Category;
 use crossterm::event::KeyEvent;
 use localsend::discovery::StatefulDevice;
 

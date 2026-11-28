@@ -1,4 +1,4 @@
-use crate::util;
+use crate::common::util;
 use crossterm::style::{Color, Print, Stylize};
 use crossterm::terminal::{Clear, ClearType};
 use crossterm::{QueueableCommand, cursor};
