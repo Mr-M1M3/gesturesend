@@ -3,7 +3,7 @@ mod discovery;
 mod headless;
 mod keys;
 mod receive;
-mod sending;
+pub mod sending;
 mod status;
 mod target;
 mod web_link;
@@ -117,36 +117,43 @@ pub async fn run(args: Args) -> anyhow::Result<()> {
 
 /// The network tasks shared by the interactive and the headless mode: the
 /// HTTP server (TLS, like the app) and the discovery.
-struct Network {
-    server: Arc<ServerHandle>,
-    server_stop_tx: oneshot::Sender<()>,
+pub struct Network {
+    pub(crate) server: Arc<ServerHandle>,
+    pub(crate) server_stop_tx: oneshot::Sender<()>,
 
     /// Event sender handed to every (re)started server, so the receiver
     /// survives server restarts.
-    server_tx: mpsc::Sender<ServerEventV2>,
-    server_rx: mpsc::Receiver<ServerEventV2>,
+    pub(crate) server_tx: mpsc::Sender<ServerEventV2>,
+    pub(crate) server_rx: mpsc::Receiver<ServerEventV2>,
 
     /// The core discovery: the store of confirmed devices, and the multicast
     /// side when it could be started.
-    discovery: Arc<DiscoveryHandle>,
-    discovery_rx: mpsc::Receiver<DiscoveryEvent>,
-    discovery_stop_tx: oneshot::Sender<()>,
+    pub(crate) discovery: Arc<DiscoveryHandle>,
+    pub(crate) discovery_rx: mpsc::Receiver<DiscoveryEvent>,
+    pub(crate) discovery_stop_tx: oneshot::Sender<()>,
 }
 
-async fn start_network(identity: &Arc<storage::Identity>) -> anyhow::Result<Network> {
-    let (server_tx, server_rx) = mpsc::channel::<ServerEventV2>(16);
+// starts network with provided config
+pub(crate) async fn start_network_with_config(
+    identity: &Arc<storage::Identity>,
+    server_v2_config: ServerConfigV2,
+    enable_tls: bool,
+    web_config: WebConfig,
+    server_event_channel: (mpsc::Sender<ServerEventV2>, mpsc::Receiver<ServerEventV2>),
+) -> anyhow::Result<Network> {
+    let (server_tx, server_rx) = server_event_channel;
     let (server_stop_tx, server_stop_rx) = oneshot::channel::<()>();
     let server = start_with_port(
         identity.port,
-        Some(identity.tls_config()),
+        if enable_tls {
+            Some(identity.tls_config())
+        } else {
+            None
+        },
         identity.client_info(),
         None,
-        Some(ServerConfigV2 {
-            pin: None,
-            verify_checksums: true,
-            event_tx: server_tx.clone(),
-        }),
-        WebConfig::default(),
+        Some(server_v2_config),
+        web_config,
         server_stop_rx,
     )
     .await?;
@@ -190,11 +197,27 @@ async fn start_network(identity: &Arc<storage::Identity>) -> anyhow::Result<Netw
     })
 }
 
+pub(crate) async fn start_network(identity: &Arc<storage::Identity>) -> anyhow::Result<Network> {
+    let (server_tx, server_rx) = mpsc::channel::<ServerEventV2>(16);
+    start_network_with_config(
+        identity,
+        ServerConfigV2 {
+            pin: None,
+            verify_checksums: true,
+            event_tx: server_tx.clone(),
+        },
+        true,
+        WebConfig::default(),
+        (server_tx, server_rx),
+    )
+    .await
+}
+
 /// Discovers in stages: announce this device (peers answer with an HTTP
 /// register request), probe the known addresses, and fall back to scanning
 /// the local subnets when nothing was confirmed. Ends by emitting
 /// [AppEvent::DiscoveryFinished].
-fn spawn_staged_discovery(
+pub(crate) fn spawn_staged_discovery(
     discovery: Arc<DiscoveryHandle>,
     events_tx: mpsc::Sender<AppEvent>,
     known_channels: Vec<HttpChannel>,
@@ -225,7 +248,7 @@ fn spawn_staged_discovery(
 
 /// Stops the server and the discovery, waiting briefly so the ports are
 /// released cleanly.
-async fn stop_network(
+pub(crate) async fn stop_network(
     server: &ServerHandle,
     server_stop_tx: Option<oneshot::Sender<()>>,
     discovery: &DiscoveryHandle,
@@ -247,7 +270,7 @@ enum Overlay {
     DeviceList(DeviceList),
 }
 
-struct App {
+pub(crate) struct App {
     ui: Ui,
     server: Arc<ServerHandle>,
 
@@ -288,7 +311,7 @@ struct App {
 
     /// Paths given to the `send` command without `--to`: sending uses these
     /// instead of the picker, and the one transfer is the whole program.
-    preselected: Vec<PathBuf>,
+    pub preselected: Vec<PathBuf>,
 
     /// Returned after network tasks have shut down when a `send` command
     /// could not complete.
@@ -296,7 +319,6 @@ struct App {
 
     events_tx: mpsc::Sender<AppEvent>,
 }
-
 /// The interactive mode: the append-only event log with hotkeys, and the
 /// overlays opened from them.
 async fn run_interactive(
@@ -405,7 +427,7 @@ async fn run_interactive(
 
 impl App {
     /// Handles an event; returns `true` when the application should quit.
-    async fn dispatch(&mut self, event: AppEvent) -> bool {
+    pub(crate) async fn dispatch(&mut self, event: AppEvent) -> bool {
         match event {
             AppEvent::Key(key) => return self.handle_key(key).await,
             AppEvent::Server(event) => self.handle_server_event(event),

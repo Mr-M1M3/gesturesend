@@ -134,7 +134,7 @@ pub(super) struct SendState {
 
 /// Expands a file or directory into local paths and protocol-v2 file names.
 /// Directory names include the selected root so receivers can reconstruct it.
-fn collect_path(path: &Path) -> Vec<CollectedPath> {
+pub(crate) fn collect_path(path: &Path) -> Vec<CollectedPath> {
     let metadata = match path.metadata() {
         Ok(metadata) => metadata,
         Err(error) => {

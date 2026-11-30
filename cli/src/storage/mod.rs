@@ -12,6 +12,7 @@ mod config;
 mod identity;
 mod paired;
 
+use clap::Parser;
 pub use identity::Identity;
 pub use paired::{PairedChannel, PairedDevices};
 
@@ -54,6 +55,11 @@ impl Repository {
             identity,
             paired,
         })
+    }
+
+    /// Same as [`Self::load`] but instead of args, loads directly from the config file
+    pub(crate) fn load_from_config() -> anyhow::Result<Self> {
+        Self::load(&Args::parse_from([""]))
     }
 }
 

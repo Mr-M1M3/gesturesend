@@ -1,5 +1,6 @@
 mod app;
 mod common;
+pub mod sdk;
 mod storage;
 
 use clap::{Parser, Subcommand};

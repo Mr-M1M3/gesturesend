@@ -1,0 +1,9 @@
+[package]
+name = "gesture"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+"localsend-cli" = {path = "../../cli"}
+"anyhow" = "1.0"
+"tokio" = "1.0"
