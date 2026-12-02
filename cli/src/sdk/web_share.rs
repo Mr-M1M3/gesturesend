@@ -1,6 +1,6 @@
 use super::file_collector;
 use crate::app::stop_network;
-use localsend::discovery::{DiscoveryEvent, DiscoveryHandle};
+use localsend::discovery::{DiscoveredDevice, DiscoveryEvent, DiscoveryHandle};
 use localsend::http::server::{
     ServerConfigV2, ServerHandle,
     web::{WebConfig, WebDownloadConfig, WebDownloadEvent, WebMode as WebPage},
@@ -20,12 +20,13 @@ pub struct WebShare {
     server_stop_tx: oneshot::Sender<()>,
     pub app_event_rx: mpsc::Receiver<AppEvent>,
     discovery: Arc<DiscoveryHandle>,
-    pub discovery_rx: mpsc::Receiver<DiscoveryEvent>,
+    discovery_rx: mpsc::Receiver<DiscoveryEvent>,
     discovery_stop_tx: oneshot::Sender<()>,
-    pub web_event_rx: mpsc::Receiver<WebDownloadEvent>,
+    web_event_rx: mpsc::Receiver<WebDownloadEvent>,
     pub not_readable_paths: HashMap<PathBuf, String>,
     pub shared_paths: HashMap<String, PathBuf>,
     pub total_shared_size: u64,
+    discvrd_dvcs_wth_dwnld_api: Vec<DiscoveredDevice>,
 }
 impl WebShare {
     pub async fn spawn_server(sharable_paths: Vec<PathBuf>) -> anyhow::Result<WebShare> {
@@ -90,41 +91,77 @@ impl WebShare {
             not_readable_paths,
             shared_paths: paths,
             total_shared_size: total_bytes,
+            discvrd_dvcs_wth_dwnld_api: Vec::new(),
         })
     }
     pub async fn listen(&mut self) {
-        while let Some(event) = self.web_event_rx.recv().await {
-            match event {
-                WebDownloadEvent::PrepareDownload {
-                    ip,
-                    user_agent,
-                    decision_tx,
-                    ..
-                } => {
-                    // For now every browser is accepted without asking.
-                    let _ = decision_tx.send(true);
-                    let agent = user_agent
-                        .map(|agent| format!(" ({agent})"))
-                        .unwrap_or_default();
-                    println!("{ip} {agent} opened the shared link.");
-                }
-                WebDownloadEvent::FileDownload {
-                    session_id,
-                    file_id,
-                    file,
-                    content_tx,
-                } => {
-                    let path = self.shared_paths.get(&file_id);
+        let (_, temp_web_event_rx) = mpsc::channel::<WebDownloadEvent>(1);
+        let mut web_event_rx = std::mem::replace(&mut self.web_event_rx, temp_web_event_rx);
+        let shared_paths = std::mem::take(&mut self.shared_paths);
+        let web_event_task = tokio::spawn(async move {
+            while let Some(event) = web_event_rx.recv().await {
+                match event {
+                    WebDownloadEvent::PrepareDownload {
+                        ip,
+                        user_agent,
+                        decision_tx,
+                        ..
+                    } => {
+                        // For now every browser is accepted without asking.
+                        let _ = decision_tx.send(true);
+                        let agent = user_agent
+                            .map(|agent| format!(" ({agent})"))
+                            .unwrap_or_default();
+                        println!("{ip} {agent} opened the shared link.");
+                    }
+                    WebDownloadEvent::FileDownload {
+                        session_id,
+                        file_id,
+                        file,
+                        content_tx,
+                    } => {
+                        let path = shared_paths.get(&file_id);
 
-                    let Some(path) = path else {
-                        // Sharing ended: dropping the responder fails the download.
-                        return;
-                    };
-                    let _ = content_tx.send(FileContent::Path(path.clone()));
-                    println!("Web: {session_id} downloads {}", file.file_name)
+                        let Some(path) = path else {
+                            // Sharing ended: dropping the responder fails the download.
+                            return (web_event_rx, shared_paths);
+                        };
+                        let _ = content_tx.send(FileContent::Path(path.clone()));
+                        println!("Web: {session_id} downloads {}", file.file_name)
+                    }
                 }
             }
-        }
+            (web_event_rx, shared_paths)
+        });
+        let (_, temp_discovery_rx) = mpsc::channel::<DiscoveryEvent>(1);
+        let mut discovery_rx = std::mem::replace(&mut self.discovery_rx, temp_discovery_rx);
+        let discovery_task = tokio::spawn(async move {
+            let mut discovered_devices = Vec::new();
+            while let Some(event) = discovery_rx.recv().await {
+                match event {
+                    DiscoveryEvent::Discovered { device } | DiscoveryEvent::Updated { device } => {
+                        if device.download {
+                            println!("discovered: {:#?}", device);
+                            discovered_devices.push(device);
+                        }
+                    }
+                    DiscoveryEvent::Unreachable { device, error } => {
+                        println!("unreachable device: {:#?} => ERROR: {error}", device);
+                    }
+                    DiscoveryEvent::MulticastFailed => {
+                        println!("multicast failed");
+                    }
+                };
+            }
+            return (discovery_rx, discovered_devices);
+        });
+        let (web_event_task, discovery_rx) = tokio::join!(web_event_task, discovery_task);
+        let (web_event_rx, shared_paths) = web_event_task.unwrap();
+        let (discovery_rx, discovered_devices) = discovery_rx.unwrap();
+        self.web_event_rx = web_event_rx;
+        self.discovery_rx = discovery_rx;
+        self.shared_paths = shared_paths;
+        self.discvrd_dvcs_wth_dwnld_api = discovered_devices;
     }
     pub async fn stop(self) {
         stop_network(

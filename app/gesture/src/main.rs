@@ -1,6 +1,5 @@
+use localsend_cli::sdk::{DiscoveryEvent, web_share::WebShare};
 use std::path::PathBuf;
-
-use localsend_cli::sdk::web_share::WebShare;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let mut share = WebShare::spawn_server(vec![PathBuf::from(".")])
@@ -10,6 +9,5 @@ async fn main() -> anyhow::Result<()> {
         println!("server spawned at: http://{}", addr);
     });
     share.listen().await;
-
     Ok(())
 }
