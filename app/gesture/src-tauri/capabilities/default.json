@@ -11,6 +11,8 @@
     "fs:default",
     "dialog:default",
     "fs:allow-download-read-recursive",
-    "fs:allow-download-write-recursive"
+    "fs:allow-download-write-recursive",
+    "upload:allow-download",
+    "upload:deny-download"
   ]
 }
