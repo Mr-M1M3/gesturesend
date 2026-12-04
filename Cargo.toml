@@ -5,7 +5,7 @@ members = [
     "packages/core",
     "packages/localsend_isolates/rust",
     "server",
-    "app/gesture"
+    "app/gesture/src-tauri"
 ]
 
 # Profiles are only honored in the workspace root manifest.
