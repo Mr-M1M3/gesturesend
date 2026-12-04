@@ -7,7 +7,6 @@ pub mod sending;
 mod status;
 mod target;
 mod web_link;
-
 use crate::common::device_list::DeviceList;
 use crate::common::picker::Picker;
 use crate::common::slots::Slots;
@@ -15,6 +14,7 @@ use crate::common::ui::{Category, Ui};
 use crate::storage;
 use crate::{Args, Command};
 use crossterm::event::{Event, KeyEvent, KeyEventKind};
+pub(crate) use discovery::device_confirmed;
 use keys::{Intent, KeyDecoder};
 use localsend::discovery::{
     DEFAULT_DISCOVERY_TIMEOUT, DeviceChannel, DeviceIdentity, DiscoveryConfig, DiscoveryEvent,
@@ -23,8 +23,11 @@ use localsend::discovery::{
 use localsend::http::server::v2::ServerEventV2;
 use localsend::http::server::web::{WebConfig, WebDownloadEvent};
 use localsend::http::server::{ServerConfigV2, ServerHandle, start_with_port};
-use localsend::model::discovery::ProtocolType;
-use localsend::multicast::{DEFAULT_MULTICAST_GROUP, DEFAULT_MULTICAST_GROUP_V6, DEFAULT_PORT};
+use localsend::http::state::ClientInfo;
+use localsend::model::discovery::{PROTOCOL_VERSION_V2, ProtocolType};
+use localsend::multicast::{
+    DEFAULT_MULTICAST_GROUP, DEFAULT_MULTICAST_GROUP_V6, DEFAULT_PORT, MulticastDevice,
+};
 use localsend::util::interface::{InterfaceFilter, local_interface_addresses};
 use receive::{Answer, PendingReceive, ReceiveSession};
 use sending::{Payload, SendState};
@@ -136,6 +139,7 @@ pub struct Network {
 // starts network with provided config
 pub(crate) async fn start_network_with_config(
     identity: &Arc<storage::Identity>,
+    self_info: Option<MulticastDevice>,
     server_v2_config: ServerConfigV2,
     enable_tls: bool,
     web_config: WebConfig,
@@ -150,7 +154,17 @@ pub(crate) async fn start_network_with_config(
         } else {
             None
         },
-        identity.client_info(),
+        if let Some(own_device) = &self_info {
+            ClientInfo {
+                alias: own_device.alias.clone(),
+                device_model: own_device.device_model.clone(),
+                device_type: own_device.device_type.clone(),
+                version: PROTOCOL_VERSION_V2.into(),
+                token: identity.fingerprint.clone(),
+            }
+        } else {
+            identity.client_info()
+        },
         None,
         Some(server_v2_config),
         web_config,
@@ -170,7 +184,11 @@ pub(crate) async fn start_network_with_config(
                 group_v6: Some(DEFAULT_MULTICAST_GROUP_V6),
                 port: DEFAULT_PORT,
                 interface_filter: InterfaceFilter::default(),
-                device: identity.multicast_device(),
+                device: if let Some(device) = self_info {
+                    device
+                } else {
+                    identity.multicast_device()
+                },
                 identity: DeviceIdentity {
                     cert_pem: identity.cert_pem.clone(),
                     private_key_pem: identity.key_pem.clone(),
@@ -201,6 +219,7 @@ pub(crate) async fn start_network(identity: &Arc<storage::Identity>) -> anyhow::
     let (server_tx, server_rx) = mpsc::channel::<ServerEventV2>(16);
     start_network_with_config(
         identity,
+        None,
         ServerConfigV2 {
             pin: None,
             verify_checksums: true,
