@@ -71,13 +71,13 @@ export function transferReducer(s: TransferState, a: TransferAction): TransferSt
 }
 
 export interface PerformContext {
-  hasImages: boolean;
+  hasMedia: boolean;
   currentPath: string | undefined;
 }
 
 /** Single source of truth for "is this action valid right now?" (keyboard, mouse, gestures). */
 export function canPerform(action: ViewerAction, s: TransferState, ctx: PerformContext): boolean {
-  if (!ctx.hasImages) return false;
+  if (!ctx.hasMedia) return false;
   const busy = s.status === "sending";
   const selected = s.status === "selected" ? s.paths : [];
   const cur = ctx.currentPath;

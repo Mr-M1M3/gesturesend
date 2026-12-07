@@ -2,9 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the main window",
-  "windows": [
-    "main"
-  ],
+  "windows": ["main"],
   "permissions": [
     "core:default",
     "opener:default",
@@ -13,6 +11,27 @@
     "fs:allow-download-read-recursive",
     "fs:allow-download-write-recursive",
     "upload:allow-download",
-    "upload:deny-download"
+    "upload:deny-upload",
+    "os:allow-platform",
+    "device-info:default",
+    {
+      "identifier": "opener:allow-open-path",
+      "allow": [
+        { "path": "**/*.mp4" },
+        { "path": "**/*.m4v" },
+        { "path": "**/*.webm" },
+        { "path": "**/*.mov" },
+        { "path": "**/*.mkv" },
+        { "path": "**/*.ogv" },
+        { "path": "**/*.mp3" },
+        { "path": "**/*.wav" },
+        { "path": "**/*.ogg" },
+        { "path": "**/*.oga" },
+        { "path": "**/*.flac" },
+        { "path": "**/*.m4a" },
+        { "path": "**/*.aac" },
+        { "path": "**/*.opus" }
+      ]
+    }
   ]
 }

@@ -9,7 +9,8 @@ import {
 import { backend } from "./backend";
 import { EVENT_TO_ACTION, type ViewerAction } from "./config/gesture-config";
 import { useGestureRecognizer } from "./hooks/useGestureRecognizer";
-import { useImageFolder, type ImageItem } from "./hooks/useImageFolder";
+import { useImageFolder } from "./hooks/useMediaFolder";
+import type { Media } from "./types/Media.type";
 import {
   canPerform,
   initialTransferState,
@@ -26,14 +27,20 @@ import {
 import { CameraPanel } from "./components/CameraPanel";
 import { Preview, type Badge } from "./components/Preview";
 import { ReceivePanel } from "./components/ReceivePanel";
+import {
+  ReceivedOverlay,
+  type ReceivedItem,
+} from "./components/ReceivedOverlay";
 import { StatusBar } from "./components/StatusBar";
 import { ThumbnailGrid } from "./components/ThumbnailGrid";
+import { sendFile } from "./backend/server";
+import { ReceivedFile } from "./utils/localsend";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-const ctxOf = (imgs: ImageItem[], i: number): PerformContext => ({
-  hasImages: imgs.length > 0,
-  currentPath: imgs[i]?.path,
+const ctxOf = (media: Media[], i: number): PerformContext => ({
+  hasMedia: media.length > 0,
+  currentPath: media[i]?.src,
 });
 
 function badgeFor(s: TransferState, path: string | undefined): Badge | null {
@@ -59,7 +66,7 @@ function badgeFor(s: TransferState, path: string | undefined): Badge | null {
 }
 
 export default function App() {
-  const { images, folder, error: folderError, openFolder } = useImageFolder();
+  const { media, folder, error: folderError, openFolder } = useImageFolder();
   const [index, setIndex] = useState(0);
   const [state, dispatch] = useReducer(transferReducer, initialTransferState);
   const [receive, dispatchReceive] = useReducer(
@@ -71,15 +78,18 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sendingRef = useRef(false);
   const acceptingRef = useRef(false);
-
+  const [received, setReceived] = useState<ReceivedItem[]>([]);
+  const [overlay, setOverlay] = useState(false);
+  const overlayRef = useRef(false);
+  overlayRef.current = overlay;
   // Always-fresh snapshot for callbacks that must stay stable (keyboard, gestures).
-  const latest = useRef({ state, images, index, receive });
-  latest.current = { state, images, index, receive };
+  const latest = useRef({ state, media, index, receive });
+  latest.current = { state, media, index, receive };
 
   useEffect(() => {
     setIndex(0);
     dispatch({ type: "clear" });
-  }, [images]);
+  }, [media]);
 
   useEffect(
     () =>
@@ -89,38 +99,40 @@ export default function App() {
     [],
   );
 
-  useEffect(
-    () =>
-      backend.onReceiveStatus((s) =>
-        dispatchReceive({ type: "progress", progress: s.progress }),
-      ),
-    [],
-  );
+  // Incoming ooffersffers: one at a time. If busy, auto-reject the extra one.
+  // useEffect(
+  //   () =>
+  //     backend.onIncoming((offer) => {
+  //       const r = latest.current.receive;
+  //       if (r.status === "awaiting_approval" || r.status === "receiving") {
+  //         void backend.rejectFile(offer.id).catch(() => {});
+  //         return;
+  //       }
+  //     }),
+  //   [],
+  // );
 
-  // Incoming offers: one at a time. If busy, auto-reject the extra one.
-  useEffect(
-    () =>
-      backend.onIncoming((offer) => {
-        const r = latest.current.receive;
-        if (r.status === "offered" || r.status === "receiving") {
-          void backend.rejectFile(offer.id).catch(() => {});
-          return;
-        }
-        dispatchReceive({ type: "offer", offer });
-      }),
-    [],
-  );
+  useEffect(() => {
+    backend.onDiscover((device) => {
+      const r = latest.current.receive;
+      console.dir(r);
+      if (r.status === "awaiting_approval" || r.status === "receiving") {
+        return;
+      }
+
+      dispatchReceive({ type: "discover", from: device });
+    });
+  }, []);
 
   const perform = useCallback((action: ViewerAction) => {
-    const { state: s, images: imgs, index: i } = latest.current;
-    const path = imgs[i]?.path;
-    if (!canPerform(action, s, ctxOf(imgs, i))) return;
-
+    const { state: s, media: media, index: i } = latest.current;
+    const path = media[i]?.system_path;
+    if (!canPerform(action, s, ctxOf(media, i))) return;
     switch (action) {
       case "next":
       case "previous": {
         const delta = action === "next" ? 1 : -1;
-        setIndex((cur) => Math.min(imgs.length - 1, Math.max(0, cur + delta)));
+        setIndex((cur) => Math.min(media.length - 1, Math.max(0, cur + delta)));
         break;
       }
       case "select":
@@ -137,24 +149,56 @@ export default function App() {
         sendingRef.current = true;
         const paths = s.paths;
         dispatch({ type: "start" });
-        void (async () => {
+        (async () => {
           try {
-            for (const p of paths) {
-              try {
-                const r = await backend.sendFile(p);
-                dispatch(
-                  r.ok
-                    ? { type: "file-ok" }
-                    : { type: "file-failed", error: r.error },
-                );
-              } catch (e) {
-                dispatch({ type: "file-failed", error: errText(e) });
+            // we send all the file at once
+            let data = await sendFile(paths);
+            // but because the original implementation by claude (see below )
+            // sent files one by one, we have to dispatch for every file
+            // otherwise the statusbar says wrong info like not all files were sent and gets
+            // stuck in sending status
+            // I CAN'T THINK OF ANY OTHER FIXES BECAUSE IDK REACT
+            if (data.is_ok()) {
+              for (let _ in paths) {
+                dispatch({ type: "file-ok" });
+              }
+            } else {
+              for (let _ in paths) {
+                dispatch({
+                  type: "file-failed",
+                  error: data.err_value().map(JSON.stringify).unwrap(),
+                });
               }
             }
+          } catch (err) {
+            dispatch({
+              type: "file-failed",
+              error: errText(err),
+            });
           } finally {
             sendingRef.current = false;
           }
         })();
+        // implementation by claude
+        // void (async () => {
+        //   try {
+
+        //     for (const p of paths) {
+        //       try {
+        //         const r = await backend.sendFile(p);
+        //         dispatch(
+        //           r.ok
+        //             ? { type: "file-ok" }
+        //             : { type: "file-failed", error: r.error },
+        //         );
+        //       } catch (e) {
+        //         dispatch({ type: "file-failed", error: errText(e) });
+        //       }
+        //     }
+        //   } finally {
+        //     sendingRef.current = false;
+        //   }
+        // })();
         break;
       }
     }
@@ -165,35 +209,115 @@ export default function App() {
     if (!canPerformReceive(action, r)) return;
 
     switch (action) {
+      // case "accept": {
+      //   if (r.status !== "awaiting_approval" || acceptingRef.current) return;
+      //   acceptingRef.current = true;
+      //   dispatchReceive({ type: "accept" });
+      //   backend
+      //     .acceptFile(r.offer.id)
+      //     .then((res) => {
+      //       if (res.ok) {
+      //         const src =
+      //           res.previewUrl ??
+      //           (res.savedPath ? convertFileSrc(res.savedPath) : null);
+      //         if (src) {
+      //           setReceived((p) => [
+      //             ...p,
+      //             {
+      //               id: r.offer.id,
+      //               name: r.offer.name,
+      //               src,
+      //               path: res.savedPath,
+      //             },
+      //           ]);
+      //           setOverlay(true);
+      //         }
+      //         dispatchReceive({
+      //           type: "succeeded",
+      //           savedPath: res.savedPath,
+      //           message: res.message,
+      //         });
+      //       } else dispatchReceive({ type: "failed", message: res.error });
+      //     })
+      //     .finally(() => {
+      //       acceptingRef.current = false;
+      //     });
+      //   break;
+      // }
+
       case "accept": {
-        if (r.status !== "offered" || acceptingRef.current) return;
+        if (r.status !== "awaiting_approval" || acceptingRef.current) return;
         acceptingRef.current = true;
         dispatchReceive({ type: "accept" });
         backend
-          .acceptFile(r.offer.id)
-          .then(
-            (res) =>
-              dispatchReceive(
-                res.ok
-                  ? {
-                      type: "succeeded",
-                      savedPath: res.savedPath,
-                      message: res.message,
-                    }
-                  : { type: "failed", message: res.error },
-              ),
-            (e: unknown) =>
-              dispatchReceive({ type: "failed", message: errText(e) }),
-          )
+          .get_session(r.from.url)
+          .then(async (session) => {
+            let failed = new Map<ReceivedFile, string>();
+            let progress = 0;
+            let total_download_size = 0;
+            for (let file of Object.values(session.files || {})) {
+              total_download_size += file.size;
+            }
+            for (let file of Object.values(session.files || {})) {
+              console.log("downloading: ");
+              console.dir(file);
+              try {
+                let download_server_origin =
+                  r.from.url.charAt(r.from.url.length - 1) === "/"
+                    ? r.from.url.substring(0, r.from.url.length - 1)
+                    : r.from.url;
+                let saved_at = await backend.download(
+                  `${download_server_origin}/api/localsend/v2/download?sessionId=${session.sessionId}&fileId=${file.id}`,
+                  file.fileName,
+                  (_, downloaded) => {
+                    progress += downloaded / total_download_size;
+                    dispatchReceive({ type: "progress", progress });
+                  },
+                );
+                setReceived((p) => [
+                  ...p,
+                  {
+                    ...file,
+                    saved_at,
+                  },
+                ]);
+                setOverlay(true);
+                dispatchReceive({
+                  type: "succeeded",
+                  savedPath: saved_at,
+                });
+              } catch (err) {
+                failed.set({ ...file }, JSON.stringify(structuredClone(err)));
+              }
+            }
+            dispatchReceive({
+              type: "failed",
+              reason: {
+                kind: "file_download",
+                file: failed,
+              },
+            });
+          })
+          .catch((err) => {
+            console.error(err);
+            dispatchReceive({
+              type: "failed",
+              reason: {
+                kind: "session_miss",
+                message: JSON.stringify(structuredClone(err)),
+              },
+            });
+          })
           .finally(() => {
             acceptingRef.current = false;
           });
         break;
       }
+
       case "decline":
-        if (r.status !== "offered") return;
+        if (r.status !== "awaiting_approval") return;
         dispatchReceive({ type: "decline" });
-        void backend.rejectFile(r.offer.id).catch(() => {});
+        // void backend.rejectFile(r.offer.id).catch(() => {});
         break;
       case "dismiss":
         dispatchReceive({ type: "dismiss" });
@@ -209,17 +333,22 @@ export default function App() {
       else perform(EVENT_TO_ACTION[e.type]);
     },
     canEmit: (t) => {
-      const { state: s, images: imgs, index: i, receive: r } = latest.current;
+      const { state: s, media: media, index: i, receive: r } = latest.current;
       if (t === "accept") return canPerformReceive("accept", r);
-      if (r.status === "offered") return false; // offer pending: only accept gesture live
-      return canPerform(EVENT_TO_ACTION[t], s, ctxOf(imgs, i));
+      if (r.status === "awaiting_approval") return false; // offer pending: only accept gesture live
+      return canPerform(EVENT_TO_ACTION[t], s, ctxOf(media, i));
     },
   });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && overlayRef.current) {
+        e.preventDefault();
+        setOverlay(false);
+        return;
+      }
       // Pending offer takes Enter/Esc first.
-      if (latest.current.receive.status === "offered" && !e.repeat) {
+      if (latest.current.receive.status === "awaiting_approval" && !e.repeat) {
         if (e.key === "Enter") {
           e.preventDefault();
           performReceive("accept");
@@ -242,8 +371,8 @@ export default function App() {
           break;
         case "Enter": {
           if (e.repeat) return;
-          const { state: s, images: imgs, index: i } = latest.current;
-          const path = imgs[i]?.path;
+          const { state: s, media: media, index: i } = latest.current;
+          const path = media[i]?.src;
           if (e.ctrlKey || e.metaKey) action = "send";
           else
             action =
@@ -268,9 +397,9 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [perform, performReceive]);
 
-  const current = images[index];
-  const ctx = ctxOf(images, index);
-  const badge = badgeFor(state, current?.path);
+  const current = media[index];
+  const ctx = ctxOf(media, index);
+  const badge = badgeFor(state, current?.src);
   const markedPaths = useMemo<ReadonlySet<string>>(
     () =>
       new Set(
@@ -294,38 +423,52 @@ export default function App() {
           Open folder…
         </button>
         <span className="folder">{folder ?? "No folder selected"}</span>
-        {images.length > 0 && (
+        {media.length > 0 && (
           <span className="count">
-            {index + 1} / {images.length}
+            {index + 1} / {media.length}
           </span>
         )}
-        {backend.devSimulateIncoming && (
-          <button onClick={() => backend.devSimulateIncoming?.()}>
-            Simulate incoming
+        {received.length > 0 && !overlay && (
+          <button onClick={() => setOverlay(true)}>
+            Received ({received.length})
           </button>
         )}
+
+        <button
+          onClick={async () => {
+            console.log("receiving");
+            backend.discover();
+          }}
+        >
+          Simulate incoming
+        </button>
       </header>
 
       {folderError && <div className="notice">{folderError}</div>}
 
       <main className="main">
         <section className="left">
-          <Preview image={current} badge={badge} />
+          <Preview media={current} badge={badge} />
           <ThumbnailGrid
-            images={images}
+            media={media}
             index={index}
             markedPaths={markedPaths}
             disabled={navLocked}
             onPick={setIndex}
           />
+          {overlay && received.length > 0 && (
+            <ReceivedOverlay
+              items={received}
+              onClose={() => setOverlay(false)}
+              onClear={() => {
+                setReceived([]);
+                setOverlay(false);
+              }}
+            />
+          )}
         </section>
         <aside className="right">
-          <ReceivePanel
-            receive={receive}
-            armed={gestures.armed === "accept"}
-            gesturesActive={gesturesActive}
-            onAction={performReceive}
-          />
+          <ReceivePanel receive={receive} onAction={performReceive} />
           <CameraPanel
             videoRef={videoRef}
             canvasRef={canvasRef}

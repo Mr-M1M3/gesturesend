@@ -160,7 +160,7 @@ pub(crate) async fn start_network_with_config(
                 device_model: own_device.device_model.clone(),
                 device_type: own_device.device_type.clone(),
                 version: PROTOCOL_VERSION_V2.into(),
-                token: identity.fingerprint.clone(),
+                token: own_device.fingerprint.clone(),
             }
         } else {
             identity.client_info()

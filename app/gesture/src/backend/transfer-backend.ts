@@ -1,6 +1,7 @@
+import { DiscoveredDevice } from "../utils/localsend";
+
 export type TransferResult =
-  | { ok: true; message?: string }
-  | { ok: false; error: string };
+  { ok: true; message?: string } | { ok: false; error: string };
 
 export interface TransferStatus {
   path: string;
@@ -10,27 +11,27 @@ export interface TransferStatus {
 
 export type StatusListener = (status: TransferStatus) => void;
 
-// ---- Receiving ----
-
 export interface IncomingOffer {
   id: string;
   name: string;
-  sizeBytes?: number;
-  from?: string;
+  sizeBytes: number;
+  from: string;
 }
 
+
 export type ReceiveResult =
-  | { ok: true; savedPath?: string; message?: string }
+  | { ok: true; savedPath?: string; previewUrl?: string; message?: string }
   | { ok: false; error: string };
 
-export interface ReceiveStatus {
-  offerId: string;
+export interface ReceivingStatus {
+  from: DiscoveredDevice,
   phase: "receiving" | "done" | "error";
   progress: number; // 0..1
 }
 
 export type IncomingListener = (offer: IncomingOffer) => void;
-export type ReceiveStatusListener = (status: ReceiveStatus) => void;
+export type DiscoverListener = (device: DiscoveredDevice) => void;
+export type ReceivingStatusListener = (status: ReceivingStatus) => void;
 
 export interface TransferBackend {
   sendFile(path: string): Promise<TransferResult>;
@@ -40,12 +41,7 @@ export interface TransferBackend {
   /** Peer wants to send us a file. Returns an unsubscribe function. */
   onIncoming(cb: IncomingListener): () => void;
   /** User accepted. Backend downloads/saves the file and decides where. */
-  acceptFile(offerId: string): Promise<ReceiveResult>;
+  // acceptFile(offerId: string): Promise<ReceiveResult>;
   /** User declined (or UI was busy). */
   rejectFile(offerId: string): Promise<void>;
-  /** Subscribe to receive progress updates. Returns an unsubscribe function. */
-  onReceiveStatus(cb: ReceiveStatusListener): () => void;
-
-  /** Mock only. Real backends leave this undefined; the UI hides its button. */
-  devSimulateIncoming?(): void;
 }

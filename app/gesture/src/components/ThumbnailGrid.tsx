@@ -1,15 +1,22 @@
 import { useEffect, useRef } from "react";
-import type { ImageItem } from "../hooks/useImageFolder";
+import type { Media } from "../types/Media.type";
+import { AudioVideoThumb, ImageThumb, UnknownThumb } from "./MediaThumb";
 
 interface Props {
-  images: ImageItem[];
+  media: Media[];
   index: number;
   markedPaths: ReadonlySet<string>;
   disabled: boolean;
   onPick: (i: number) => void;
 }
 
-export function ThumbnailGrid({ images, index, markedPaths, disabled, onPick }: Props) {
+export function ThumbnailGrid({
+  media,
+  index,
+  markedPaths,
+  disabled,
+  onPick,
+}: Props) {
   const activeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -18,16 +25,28 @@ export function ThumbnailGrid({ images, index, markedPaths, disabled, onPick }: 
 
   return (
     <div className="grid">
-      {images.map((img, i) => (
+      {media.map((media_file, i) => (
         <button
-          key={img.path}
+          key={media_file.src}
           ref={i === index ? activeRef : undefined}
-          className={`thumb${i === index ? " active" : ""}${markedPaths.has(img.path) ? " marked" : ""}`}
+          className={`thumb${i === index ? " active" : ""}${markedPaths.has(media_file.src) ? " marked" : ""}`}
           disabled={disabled}
           onClick={() => onPick(i)}
-          title={img.name}
+          title={media_file.name}
         >
-          <img src={img.src} alt={img.name} loading="lazy" decoding="async" />
+          {media_file.kind === "image" && (
+            <ImageThumb path={media_file.src} alt={media_file.name} />
+          )}
+          {media_file.kind === "unknown" && (
+            <UnknownThumb path={media_file.src} name={media_file.name} />
+          )}
+          {(media_file.kind === "audio" || media_file.kind == "video") && (
+            <AudioVideoThumb
+              path={media_file.src}
+              name={media_file.name}
+              kind={media_file.kind}
+            />
+          )}
         </button>
       ))}
     </div>

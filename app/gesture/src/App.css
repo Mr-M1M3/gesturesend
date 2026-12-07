@@ -92,6 +92,7 @@ button:disabled {
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
+    border-radius: 8px;
 }
 .preview-name {
     position: absolute;
@@ -116,7 +117,7 @@ button:disabled {
 .badge.sending {
     background: #8a6d00;
 }
-.badge.done {
+.badge.done, .badge.received {
     background: #17803d;
 }
 .badge.error {
@@ -298,4 +299,115 @@ button:disabled {
 .receive progress {
     width: 100%;
 }
-.armed-hint { margin-top: 4px; font-size: 13px; font-weight: 600; color: #00e5a0; }
+.armed-hint {
+    margin-top: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #00e5a0;
+}
+.left {
+    position: relative;
+}
+.received-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    background: rgba(13, 14, 17, 0.96);
+    border-radius: 8px;
+}
+.overlay-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 12px;
+    border-bottom: 1px solid #262a32;
+}
+.overlay-grid {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    grid-auto-rows: 260px;
+    gap: 10px;
+    align-content: start;
+}
+.overlay-grid figure {
+    margin: 0;
+}
+.overlay-grid img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: 6px;
+    display: block;
+}
+.overlay-grid figcaption {
+    font-size: 12px;
+    opacity: 0.7;
+    margin-top: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.preview video {
+    max-width: 100%;
+    max-height: 100%;
+
+    border-radius: inherit;
+}
+.preview audio,
+.overlay-grid audio,
+.overlay-grid video {
+    width: 100%;
+}
+.thumb video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+}
+.thumb .note {
+    display: block;
+    padding: 6px;
+    font-size: 11px;
+    word-break: break-all;
+}
+.media-thumb {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.media-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.media-thumb .kind {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    font-style: normal;
+    font-size: 11px;
+    background: rgba(0, 0, 0, 0.6);
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+.preview .thumb-backdrop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    width: 100%;
+    z-index: 0;
+    opacity: 0.5;
+}
+
+.preview button.thumb-play {
+    z-index: 1;
+}

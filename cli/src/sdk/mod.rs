@@ -1,5 +1,6 @@
 mod file_collector;
-pub mod web_share;
-pub use crate::app::AppEvent;
-pub use localsend::discovery::DiscoveryEvent;
-pub use localsend::http::server::web::WebDownloadEvent;
+mod web_share;
+pub use localsend::discovery::{DiscoveredDevice, HttpChannel};
+pub use localsend::model::discovery::{DeviceType, ProtocolType};
+pub use localsend::multicast::MulticastDevice;
+pub use web_share::{WebShareConfig, WebShareServer};

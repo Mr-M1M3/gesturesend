@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:no-tsc": "vite build",
     "preview": "vite preview",
     "tauri": "tauri",
     "postinstall": "node scripts/copy-wasm.mjs"
@@ -16,7 +17,9 @@
     "@tauri-apps/plugin-dialog": "~2.8.4",
     "@tauri-apps/plugin-fs": "~2.7.1",
     "@tauri-apps/plugin-opener": "^2",
+    "@tauri-apps/plugin-os": "~2.4.0",
     "@tauri-apps/plugin-upload": "~2.5.0",
+    "ferric-oxide": "^1.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
