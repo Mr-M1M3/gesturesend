@@ -15,6 +15,8 @@ import type {
 
 import { download } from "@tauri-apps/plugin-upload";
 import { downloadDir } from "@tauri-apps/api/path";
+import { exists } from "@tauri-apps/plugin-fs";
+import { renameFilePath } from "../utils/rename_duplicate";
 interface MockOptions {
   durationMs: number;
   steps: number;
@@ -107,6 +109,7 @@ export class MockBackend implements TransferBackend {
   }
   async discover() {
     let available_devices = await get_discovered_devices();
+    console.dir(available_devices);
     // if (available_devices.length > 0) {
     for (let device of available_devices) {
       this.seq += 1;
@@ -127,6 +130,9 @@ export class MockBackend implements TransferBackend {
   }
   async download(url: string, save_as: string, on_progress?: ((size: number, downloaded: number) => void)) {
     let saved_at = `${await downloadDir()}/GestureSend/${this.sanitizeFileName(save_as)}`;
+    if (await exists(saved_at)) {
+      saved_at = await renameFilePath(saved_at, exists);
+    }
     await download(
       url,
       saved_at,

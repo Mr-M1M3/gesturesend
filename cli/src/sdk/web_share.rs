@@ -235,13 +235,7 @@ impl WebShareServer {
         self.discovery_handle
             .devices()
             .iter()
-            .filter_map(|d| {
-                if d.device.download && d.verified {
-                    Some((d.device.fingerprint.clone(), d.device.clone()))
-                } else {
-                    None
-                }
-            })
+            .filter_map(|d| Some((d.device.fingerprint.clone(), d.device.clone())))
             .collect::<HashMap<String, DiscoveredDevice>>()
     }
 

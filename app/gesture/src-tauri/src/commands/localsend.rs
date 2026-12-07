@@ -79,7 +79,11 @@ pub async fn get_discovered_devices(
         return Ok(server
             .discovered_download_servers()
             .into_values()
-            .map(|device| {
+            .filter_map(|device| {
+                if !device.download {
+                    println!("device found but no web server is enabled: {:#?}", device);
+                    return None;
+                }
                 let HttpChannel {
                     host,
                     port,
@@ -90,7 +94,7 @@ pub async fn get_discovered_devices(
                     ProtocolType::Http => "http".to_string(),
                     ProtocolType::Https => "https".to_string(),
                 };
-                return SerializableDiscoveredDevice {
+                return Some(SerializableDiscoveredDevice {
                     // keep the url field on top or else,
                     // usage of host and port keeps the ref alive
                     // leaving us unable to move out fingerprint, alias and other owned types
@@ -103,7 +107,7 @@ pub async fn get_discovered_devices(
                         Some(DeviceType::Mobile) => Some("mobile".into()),
                         _ => None,
                     },
-                };
+                });
             })
             .collect());
     } else {

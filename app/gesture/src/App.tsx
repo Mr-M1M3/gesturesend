@@ -20,8 +20,10 @@ import {
 } from "./state/transfer-machine";
 import {
   canPerformReceive,
+  initial_recv_state,
   initialReceiveState,
   receiveReducer,
+  recvReducer,
   type ReceiveUiAction,
 } from "./state/receive-machine";
 import { CameraPanel } from "./components/CameraPanel";
@@ -74,6 +76,8 @@ export default function App() {
     initialReceiveState,
   );
 
+  const [recvState, dispatchRecvState] = useReducer(recvReducer, initial_recv_state);
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sendingRef = useRef(false);
@@ -120,7 +124,7 @@ export default function App() {
         return;
       }
 
-      dispatchReceive({ type: "discover", from: device });
+      dispatchReceive({ type: "discovered", from: device });
     });
   }, []);
 
@@ -410,8 +414,6 @@ export default function App() {
     [state],
   );
   const navLocked = state.status === "sending";
-  const gesturesActive =
-    gestures.camera.state === "active" && gestures.model.state === "ready";
 
   return (
     <div className="app">

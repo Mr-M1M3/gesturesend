@@ -89,3 +89,16 @@ export function ReceivePanel({ receive, onAction }: Props) {
     </section>
   );
 }
+
+type Prop = {
+  state: ReceiveState
+}
+export function RecvStatus({ state }: Prop) {
+  return (
+    <>
+      <div>
+        
+      </div>
+    </>
+  )
+}
