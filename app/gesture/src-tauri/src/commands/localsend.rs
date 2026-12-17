@@ -1,10 +1,9 @@
 use crate::commands::AppState;
 use localsend_cli::sdk::{DeviceType, HttpChannel, ProtocolType, WebShareConfig, WebShareServer};
 use serde::Serialize;
-use std::net::SocketAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{collections::HashMap, path::PathBuf};
-use tauri::{AppHandle, Emitter, Url};
+use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_os::{self as OsInfo, OsType};
 
 fn generate_fake_sha256() -> String {
@@ -37,6 +36,17 @@ pub async fn announce_and_discover(
     alias: Option<String>,
     model: Option<String>,
 ) -> Result<(), ()> {
+    println!("locking app state: announce_and_discover");
+    let now = std::time::Instant::now();
+    let mut state = app_state.lock().await;
+    println!(
+        "locking at announce_and_discover took took: {:?}",
+        now.elapsed()
+    );
+    // we shutdown if existing server is listening to watch out for address in use errors
+    if let Some(server) = std::mem::take(&mut state.server) {
+        server.shutdown().await;
+    }
     let device_type = match OsInfo::type_() {
         OsType::Android | OsType::IOS => Some(DeviceType::Mobile),
         OsType::Linux | OsType::Macos | OsType::Windows => Some(DeviceType::Desktop),
@@ -56,7 +66,6 @@ pub async fn announce_and_discover(
             alias.clone().unwrap_or("no_alias".into())
         );
     }
-    let mut state = app_state.lock().await;
     state.server = Some(server);
     Ok(())
 }
@@ -74,7 +83,13 @@ pub struct SerializableDiscoveredDevice {
 pub async fn get_discovered_devices(
     app_state: AppState<'_>,
 ) -> Result<Vec<SerializableDiscoveredDevice>, String> {
+    println!("locking app state: get_discovered_devices");
+    let now = std::time::Instant::now();
     let app_state = app_state.lock().await;
+    println!(
+        "locking at get_discovered_devices took took: {:?}",
+        now.elapsed()
+    );
     if let Some(ref server) = app_state.server {
         return Ok(server
             .discovered_download_servers()
@@ -121,13 +136,24 @@ struct StartedSharingEventPayload {
     not_sharable_paths: HashMap<PathBuf, String>,
     total_shared_bytes: u64,
 }
+#[derive(Serialize)]
+pub struct ServerInfo {
+    pub alias: String,
+    pub fingerprint: String,
+}
 #[tauri::command]
 pub async fn start_sharing_files(
     app_state: AppState<'_>,
     paths: Vec<PathBuf>,
     app_handle: AppHandle,
-) -> Result<Vec<SocketAddr>, ()> {
+) -> Result<ServerInfo, ()> {
+    println!("locking app state: start_sharing_files");
+    let now = std::time::Instant::now();
     let mut state = app_state.lock().await;
+    println!(
+        "locking at start_sharing_files took took: {:?}",
+        now.elapsed()
+    );
     let server = std::mem::take(&mut state.server);
 
     // we don't .unwrap() directly while calling start_sharing() because,
@@ -137,24 +163,41 @@ pub async fn start_sharing_files(
     // which drops inner fields too. that's why WebShareServer::stoop_tx gets dropped
     // resulting in server_stop_rx to complete which ultimately stops the server amd the server stops listening
     let mut server = server.unwrap();
-    let (not_sharable_paths, total_shared_bytes, _download_handler) =
+    let (_not_sharable_paths, _total_shared_bytes, _download_handler) =
         server.start_sharing(paths).await.unwrap();
-    app_handle
-        .emit(
-            "started_sharing",
-            StartedSharingEventPayload {
-                not_sharable_paths,
-                total_shared_bytes,
-            },
-        )
-        .unwrap();
+    println!("sharing server started, firing tauri event");
     // we don't need to await the download handler as the download handler is
     // a tokio green thread that doesn't requite awaiting as long as the
     // program is running and our app will keep running as long as the window
     // open
-    let addrs = server.handle.local_addresses();
+    let server_info = ServerInfo {
+        alias: server.self_info.alias.clone(),
+        fingerprint: server.self_info.fingerprint.clone(),
+    };
+
     state.server = Some(server);
-    Ok(addrs)
+    println!("done starting share server, returning");
+    Ok(server_info)
+}
+
+#[tauri::command]
+pub async fn stop_sharing(app_state: AppState<'_>) -> Result<(), ()> {
+    println!("locking app state: stop_sharing");
+    let now = std::time::Instant::now();
+    let mut state = app_state.lock().await;
+    println!("locking at stop_sharing took took: {:?}", now.elapsed());
+    let server = std::mem::take(&mut state.server);
+    if let Some(server) = server {
+        let alias = server.self_info.alias.clone();
+        let model = server.self_info.device_model.clone();
+        server.shutdown().await;
+        // we unlock the mutex before calling forward to prevent dead lock
+        drop(state);
+        announce_and_discover(app_state.to_owned(), Some(alias), model)
+            .await
+            .unwrap();
+    };
+    Ok(())
 }
 
 #[tauri::command]
@@ -162,11 +205,22 @@ pub async fn setup_mock_sending_server(
     alias: Option<String>,
     model: Option<String>,
     app_state: AppState<'_>,
+    app_handle: AppHandle,
 ) -> Result<(), ()> {
+    println!("locking app state: setup_mock_sending_server");
+    let now = std::time::Instant::now();
+    let mut app_state = app_state.lock().await;
+    println!(
+        "locking at setup_mock_sending_server took took: {:?}",
+        now.elapsed()
+    );
     let device_type = match OsInfo::type_() {
         OsType::Android | OsType::IOS => Some(DeviceType::Mobile),
         OsType::Linux | OsType::Macos | OsType::Windows => Some(DeviceType::Desktop),
     };
+    if let Some(_) = app_state.mock_sending_server {
+        return Ok(());
+    }
     let mut server = WebShareServer::setup(WebShareConfig {
         alias: alias.clone(),
         port: Some(
@@ -181,30 +235,36 @@ pub async fn setup_mock_sending_server(
     })
     .await
     .unwrap();
+    let public_dir = app_handle.path().public_dir().unwrap();
     let (_, _, _) = server
-        .start_sharing(vec![std::env::home_dir().map_or(
-            PathBuf::from("."),
-            |mut p| {
-                p.push("Pictures");
-                println!("{}", p.display());
-                p
-            },
-        )])
+        .start_sharing(vec![public_dir.clone()])
         .await
         .unwrap();
     for addr in server.handle.local_addresses() {
         println!(
             "mock sending server, {} is running at: http://{addr} \n sharing the image directory: {}",
             alias.clone().unwrap_or("no_alias".into()),
-            std::env::home_dir()
-                .map_or(PathBuf::from("."), |mut p| {
-                    p.push("Pictures");
-                    p
-                },)
-                .display()
+            public_dir.display()
         );
     }
     // we need to keep server alive
-    app_state.lock().await.mock_sending_server = Some(server);
+    app_state.mock_sending_server = Some(server);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn shutdown(app_state: AppState<'_>) -> Result<(), ()> {
+    println!("locking app state: shutdown");
+    let now = std::time::Instant::now();
+    let mut state = app_state.lock().await;
+    println!("locking at shutdown took took: {:?}", now.elapsed());
+    let server = std::mem::take(&mut state.server);
+    if let Some(server) = server {
+        server.shutdown().await;
+    };
+    let mock_server = std::mem::take(&mut state.mock_sending_server);
+    if let Some(mock_server) = mock_server {
+        mock_server.shutdown().await;
+    }
     Ok(())
 }

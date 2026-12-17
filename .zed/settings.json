@@ -1,0 +1,22 @@
+{
+  "file_scan_exclusions": ["**/.git", "**/target"],
+
+  "lsp": {
+    "rust-analyzer": {
+      "initialization_options": {
+        "checkOnSave": {
+          "command": "clippy",
+          "extraArgs": ["--no-deps"]
+        },
+        "cargo": {
+          "buildScripts": {
+            "enable": false
+          }
+        },
+        "procMacro": {
+          "enable": true
+        }
+      }
+    }
+  }
+}

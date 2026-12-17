@@ -38,7 +38,6 @@ fn linux_enable_camera(app: &tauri::App) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_device_info::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_upload::init())
         .plugin(tauri_plugin_dialog::init())
@@ -49,38 +48,28 @@ pub fn run() {
             localsend::setup_mock_sending_server,
             localsend::get_discovered_devices,
             localsend::start_sharing_files,
+            localsend::stop_sharing,
+            localsend::shutdown,
             download_api::prepare_download,
             utils::media_thumbnail,
         ])
         .setup(|app| {
             #[cfg(target_os = "linux")]
             linux_enable_camera(app);
+            #[cfg(debug_assertions)] // Only opens in dev/debug builds
+            {
+                let window = app.get_webview_window("main").unwrap();
+                window.open_devtools();
+            }
             app.manage(Mutex::new(AppState {
                 server: None,
                 mock_sending_server: None,
             }));
             Ok(())
         })
-        .on_page_load(|ctx, _| {
-            tauri::async_runtime::block_on(async move {
-                let state = ctx.state::<Mutex<AppState>>();
-                let mut state = state.lock().await;
-                match std::mem::take(&mut state.server) {
-                    Some(server) => {
-                        server.shutdown().await;
-                    }
-                    _ => {}
-                }
-                match std::mem::take(&mut state.mock_sending_server) {
-                    Some(server) => {
-                        server.shutdown().await;
-                    }
-                    _ => {}
-                }
-            });
-        })
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { .. } => {
+                println!("window close requested, locking AppState");
                 tauri::async_runtime::block_on(async move {
                     let state = window.state::<Mutex<AppState>>();
                     let mut state = state.lock().await;
